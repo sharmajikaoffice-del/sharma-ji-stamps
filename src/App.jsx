@@ -3177,16 +3177,17 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     }
   };
 
-  // Build one print-ready sheet image so mobile print engines cannot drop repeated elements.
+  // Build a 600-DPI lossless print sheet; preserve the original stamp raster quality.
   const buildFourImpressionSheet = async () => {
-    const { dataUrl, widthMm, heightMm } = await generateStampJpegDataUrl(600);
+    const { dataUrl, widthMm, heightMm } = generateStampDataUrl(600);
     const image = await new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = reject;
       img.src = dataUrl;
     });
-    const scale = 10; // 10 pixels per millimetre
+    const dpi = 600;
+    const pxPerMm = dpi / 25.4;
     const gapMm = 3;
     const topBottomMarginMm = 8;
     const smallWidthMm = Math.max(1, widthMm - 2);
@@ -3200,9 +3201,11 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     const sheetWidthMm = 210;
     const sheetHeightMm = topBottomMarginMm * 2 + sizes.reduce((sum, item) => sum + item.height, 0) + gapMm * 3;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(sheetWidthMm * scale);
-    canvas.height = Math.round(sheetHeightMm * scale);
+    canvas.width = Math.round(sheetWidthMm * pxPerMm);
+    canvas.height = Math.round(sheetHeightMm * pxPerMm);
     const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     let yMm = topBottomMarginMm;
@@ -3210,10 +3213,10 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
       const xMm = (sheetWidthMm - item.width) / 2;
       ctx.drawImage(
         image,
-        Math.round(xMm * scale),
-        Math.round(yMm * scale),
-        Math.round(item.width * scale),
-        Math.round(item.height * scale)
+        Math.round(xMm * pxPerMm),
+        Math.round(yMm * pxPerMm),
+        Math.round(item.width * pxPerMm),
+        Math.round(item.height * pxPerMm)
       );
       yMm += item.height + gapMm;
     }
