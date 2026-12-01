@@ -3497,7 +3497,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
             placeholder="New text"
             value={activeLayer.text ?? ""}
             onChange={(e) => updateLayer(activeLayer.id, { text: e.target.value })}
-            maxLength={40}
+            maxLength={250}
           />
         </>
       ) : activeLayer?.type === "circleText" ? (
@@ -3507,7 +3507,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
             placeholder="YOUR COMPANY NAME"
             value={activeLayer.text ?? ""}
             onChange={(e) => updateLayer(activeLayer.id, { text: e.target.value })}
-            maxLength={40}
+            maxLength={250}
           />
         </>
       ) : activeLayer?.type === "frame" ? (
@@ -3525,10 +3525,10 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
       ) : shape === "circle" ? (
         <>
           <Label>Top curved text</Label>
-          <Field placeholder="YOUR COMPANY NAME" value={topText} onChange={(e) => setTopText(e.target.value)} maxLength={40} />
+          <Field placeholder="YOUR COMPANY NAME" value={topText} onChange={(e) => setTopText(e.target.value)} maxLength={250} />
           <SliderControl label="Top curved text size" value={topTextSize} min={6} max={30} step={1} onChange={setTopTextSize} />
           <Label>Bottom curved text</Label>
-          <Field placeholder="AUTHORIZED SIGNATORY" value={bottomText} onChange={(e) => setBottomText(e.target.value)} maxLength={40} />
+          <Field placeholder="AUTHORIZED SIGNATORY" value={bottomText} onChange={(e) => setBottomText(e.target.value)} maxLength={250} />
           <SliderControl label="Bottom curved text size" value={bottomTextSize} min={6} max={30} step={1} onChange={setBottomTextSize} />
           <Label>Center line</Label>
           <Field placeholder="APPROVED" value={centerLine1} onChange={(e) => setCenterLine1(e.target.value)} maxLength={20} />
@@ -3540,11 +3540,11 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
       ) : (
         <>
           <Label>Line 1 (bold)</Label>
-          <Field placeholder="YOUR COMPANY NAME" value={rectLine1} onChange={(e) => setRectLine1(e.target.value)} maxLength={40} />
+          <Field placeholder="YOUR COMPANY NAME" value={rectLine1} onChange={(e) => setRectLine1(e.target.value)} maxLength={250} />
           <Label>Line 2</Label>
           <Field placeholder="123 Business Street, City" value={rectLine2} onChange={(e) => setRectLine2(e.target.value)} maxLength={50} />
           <Label>Line 3 (italic)</Label>
-          <Field placeholder="AUTHORIZED SIGNATORY" value={rectLine3} onChange={(e) => setRectLine3(e.target.value)} maxLength={40} />
+          <Field placeholder="AUTHORIZED SIGNATORY" value={rectLine3} onChange={(e) => setRectLine3(e.target.value)} maxLength={250} />
         </>
       )}
     </>
@@ -4579,7 +4579,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
       )}
 
       {isDesktop ? (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(205px, .82fr) minmax(300px, 1.45fr) minmax(170px, .62fr)", gap: 8, alignItems: "stretch", width: "100%", background: "#EEF1F5", padding: "8px 0 8px 8px", border: `1px solid ${C.line}`, borderTop: "none" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 1fr) minmax(300px, 1.45fr) minmax(170px, .62fr)", gap: 8, alignItems: "stretch", width: "100%", background: "#EEF1F5", padding: "8px 0 8px 8px", border: `1px solid ${C.line}`, borderTop: "none" }}>
           <Card style={{ ...sidePanelStyle, padding: 0 }}>
             <div style={{ display: "flex", height: 38, borderBottom: `1px solid ${C.line}`, background: C.paper }}>
               {['All', 'Text', 'Figure'].map((t, i) => (
@@ -4616,14 +4616,14 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                         cursor: "pointer",
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap" }}>
                         <span style={{ fontFamily: font.mono, color: C.inkSoft, fontSize: 10.5, flexShrink: 0 }}>{l.num}#</span>
                         {isTextLayer ? (
                           <input
                             type="text"
                             value={l.text ?? ""}
                             placeholder={l.type === "circleText" ? "YOUR COMPANY NAME" : "New text"}
-                            maxLength={40}
+                            maxLength={250}
                             onFocus={() => setActiveLayerId(l.id)}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) => updateLayer(l.id, { text: e.target.value })}
@@ -4800,12 +4800,12 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                               type="text"
                               value={l.text ?? ""}
                               placeholder={l.type === "circleText" ? "YOUR COMPANY NAME" : "New text"}
-                              maxLength={40}
+                              maxLength={250}
                               onFocus={() => setActiveLayerId(l.id)}
                               onClick={(e) => e.stopPropagation()}
                               onChange={(e) => updateLayer(l.id, { text: e.target.value })}
                               style={{
-                                flex: 1, minWidth: 0, width: 0,
+                                flex: "1 1 100%", minWidth: 0, width: "100%",
                                 background: C.white, border: `1px solid ${selected ? STAMP_INK_BLUE : C.line}`,
                                 borderRadius: 6, padding: "7px 8px", fontSize: 12.5, color: C.ink,
                                 fontFamily: font.body, outline: "none",
