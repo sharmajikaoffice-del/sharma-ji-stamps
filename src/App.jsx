@@ -6,7 +6,7 @@ import {
   Palette,
   Italic as ItalicIcon, MoveVertical, Square, Triangle, Eye, EyeOff, Printer, Inbox, Check, MoreHorizontal, Lock, Unlock, Save, Sun, Moon,
   LayoutDashboard, AlignLeft, AlignCenter, AlignRight,
-  AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd
+  AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Link2, AlignVerticalSpaceAround
 } from "lucide-react";
 
 /* Preloaded symbol PNGs — ready-made icons users can drop onto a stamp
@@ -2007,6 +2007,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
   const [activeLayerId, setActiveLayerId] = useState(null);
   const [layerCounter, setLayerCounter] = useState(0);
   const [snapToGrid, setSnapToGrid] = useState(true);
+  const [autoSpacing, setAutoSpacing] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState("");
   const AUTOSAVE_KEY = "sjs_stamp_draft_v2";
   const [layerFilter, setLayerFilter] = useState("All");
@@ -2259,8 +2260,107 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     const target = layers.find((l) => l.id === id);
     if (!target || target.locked) return;
     if (!historyLockRef.current) pushHistory();
-    setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    // Linked text lines (same linkGroup) move/grow together: font size and
+    // horizontal position are applied to every member as a *delta*, so each
+    // line keeps its own offset (e.g. left-aligned lines stay left-aligned).
+    // Vertical position is never shared, otherwise the lines would collide.
+    const group = target.linkGroup;
+    const dSize = group && (patch.fontSize !== undefined)
+      ? Number(patch.fontSize) - Number(target.fontSize ?? target.size ?? 16) : 0;
+    const dX = group && (patch.x !== undefined) ? Number(patch.x) - Number(target.x ?? 50) : 0;
+    setLayers((ls) => ls.map((l) => {
+      if (l.id === id) return { ...l, ...patch };
+      if (group && l.linkGroup === group && !l.locked) {
+        const out = { ...l };
+        if (dSize) {
+          const v = Math.min(100, Math.max(5, Math.round((Number(l.fontSize ?? l.size ?? 16) + dSize) * 10) / 10));
+          out.fontSize = v; out.size = v;
+        }
+        if (dX) out.x = Math.min(100, Math.max(0, Math.round((Number(l.x ?? 50) + dX) * 10) / 10));
+        return out;
+      }
+      return l;
+    }));
   };
+
+  // Link / unlink a text line with the nearest text line above it in the list.
+  const toggleLayerLink = (id) => {
+    const idx = layers.findIndex((l) => l.id === id);
+    const target = layers[idx];
+    if (!target || target.type !== "centerText") return;
+    pushHistory();
+    if (target.linkGroup) {
+      const g = target.linkGroup;
+      const others = layers.filter((l) => l.linkGroup === g && l.id !== id);
+      setLayers((ls) => ls.map((l) => {
+        if (l.id === id) return { ...l, linkGroup: null };
+        if (others.length === 1 && l.id === others[0].id) return { ...l, linkGroup: null };
+        return l;
+      }));
+      return;
+    }
+    const isText = (l) => l.type === "centerText";
+    let partner = null;
+    for (let i = idx - 1; i >= 0; i--) if (isText(layers[i])) { partner = layers[i]; break; }
+    if (!partner) for (let i = idx + 1; i < layers.length; i++) if (isText(layers[i])) { partner = layers[i]; break; }
+    if (!partner) return;
+    const g = partner.linkGroup || uid();
+    setLayers((ls) => ls.map((l) => (l.id === id || l.id === partner.id) ? { ...l, linkGroup: g } : l));
+  };
+
+  // Evenly distribute plain horizontal text lines (3 or more) between the top and
+  // bottom of the frame (or the stamp, if there is no frame). Gaps are equal, and
+  // because the gap is computed from each line's own height, making a line bigger
+  // automatically shrinks the gaps instead of overlapping its neighbours.
+  const isFlowTextLine = (l) =>
+    l.type === "centerText" && !l.hidden && !l.locked && !Number(l.rotation || 0) &&
+    !["bottom", "rightRotated", "leftRotated", "triangleSide"].includes(l.layout);
+  const computeEvenSpacing = (ls) => {
+    const lines = ls.filter(isFlowTextLine);
+    if (lines.length < 3) return null;
+    const S = STAMP_CANVAS_SIZE;
+    const H = Math.max(40, S * (Number(editorHeight) / Math.max(1, Number(editorWidth))));
+    const frame = ls.find((l) => l.type === "frame" && !l.hidden && l.shape === "square");
+    let top, bottom;
+    if (frame) {
+      const fh = ((frame.height ?? 45) / 100) * H;
+      const cy = ((frame.y ?? 50) / 100) * H;
+      const inset = (frame.strokeWidth ?? 4) + 6;
+      top = cy - fh / 2 + inset; bottom = cy + fh / 2 - inset;
+    } else {
+      top = H * 0.06; bottom = H * 0.94;
+    }
+    const heightOf = (l) => {
+      const f = Number(l.fontSize ?? l.size ?? 16);
+      return l.invert ? f * (l.tall ? 1.55 : 1.15) + f * 0.32 : f * 0.8 * (l.tall ? 1.35 : 1);
+    };
+    const sorted = [...lines].sort((a, b) => (a.y ?? 50) - (b.y ?? 50));
+    const total = sorted.reduce((a, l) => a + heightOf(l), 0);
+    const gap = Math.max(0, (bottom - top - total) / (sorted.length + 1));
+    const out = new Map();
+    let cursor = top + gap;
+    sorted.forEach((l) => {
+      const h = heightOf(l);
+      out.set(l.id, Math.round(((cursor + h / 2) / H) * 1000) / 10);
+      cursor += h + gap;
+    });
+    return out;
+  };
+  const evenSpacingSignature = JSON.stringify([
+    layers.filter((l) => l.type === "centerText" || (l.type === "frame" && l.shape === "square")).map((l) => [
+      l.id, l.fontSize ?? l.size, l.tall, l.invert, l.hidden, l.locked, l.rotation, l.layout,
+      l.type === "centerText" ? Math.round((l.y ?? 50) * 10) : [l.height, l.y, l.strokeWidth],
+    ]),
+    editorWidth, editorHeight,
+  ]);
+  useEffect(() => {
+    if (!autoSpacing) return;
+    const next = computeEvenSpacing(layers);
+    if (!next) return;
+    const changed = layers.some((l) => next.has(l.id) && Math.abs((l.y ?? 50) - next.get(l.id)) > 0.05);
+    if (!changed) return;
+    setLayers((ls) => ls.map((l) => next.has(l.id) ? { ...l, y: next.get(l.id) } : l));
+  }, [autoSpacing, evenSpacingSignature]);
 
   const removeLayer = (id) => {
     if (layers.find((l) => l.id === id)?.locked) return;
@@ -2290,6 +2390,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
       id: uid(),
       num: layerCounter + 1,
       imageObj: source.imageObj || null,
+      linkGroup: null,
       ...(positionLocked ? {} : { x: Math.min(100, (source.x ?? 50) + 3), y: Math.min(100, (source.y ?? 50) + 3) }),
     };
     setLayerCounter((n) => n + 1);
@@ -2361,7 +2462,14 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     const v = target.type === "centerText"
       ? Math.round((axis === "x" ? alignTextX(target, value) : alignTextY(target, value)) * 10) / 10
       : value;
-    setLayers((ls) => ls.map((l) => l.id === id ? { ...l, [axis]: v } : l));
+    setLayers((ls) => ls.map((l) => {
+      if (l.id === id) return { ...l, [axis]: v };
+      // Linked lines share left / centre / right alignment (never up / down).
+      if (axis === "x" && target.linkGroup && l.linkGroup === target.linkGroup && !l.locked && l.type === "centerText") {
+        return { ...l, x: Math.round(alignTextX(l, value) * 10) / 10 };
+      }
+      return l;
+    }));
   };
 
   const toggleLayerLock = (id) => {
@@ -2922,7 +3030,10 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     setActiveLayerId(hit.l.id);
     if (hit.l.locked) return;
     pushHistory();
-    dragRef.current = { id: hit.l.id, startX: e.clientX, startY: e.clientY, x: hit.l.x ?? 50, y: hit.l.y ?? 50, rect };
+    dragRef.current = {
+      id: hit.l.id, startX: e.clientX, startY: e.clientY, x: hit.l.x ?? 50, y: hit.l.y ?? 50, rect,
+      linked: hit.l.linkGroup ? layers.filter((l) => l.id !== hit.l.id && l.linkGroup === hit.l.linkGroup && !l.locked).map((l) => ({ id: l.id, x: l.x ?? 50 })) : [],
+    };
     canvas.setPointerCapture?.(e.pointerId);
   };
   const handleCanvasPointerMove = (e) => {
@@ -2930,7 +3041,13 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     if (!d) return;
     const dx = ((e.clientX - d.startX) / d.rect.width) * 100;
     const dy = ((e.clientY - d.startY) / d.rect.height) * 100;
-    setLayers((ls) => ls.map((l) => l.id === d.id ? { ...l, x: snapValue(d.x + dx), y: snapValue(d.y + dy) } : l));
+    const nx = snapValue(d.x + dx);
+    const shift = nx - d.x;
+    setLayers((ls) => ls.map((l) => {
+      if (l.id === d.id) return { ...l, x: nx, y: snapValue(d.y + dy) };
+      const m = (d.linked || []).find((k) => k.id === l.id);
+      return m ? { ...l, x: Math.min(100, Math.max(0, m.x + shift)) } : l;
+    }));
   };
   const handleCanvasPointerUp = () => { dragRef.current = null; };
 
@@ -3819,6 +3936,30 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
           </div>
         )}
 
+        {layer.type === "centerText" && layers.filter((l) => l.type === "centerText").length > 1 && (
+          <div style={{ marginBottom: 12 }}>
+            <button type="button" onClick={() => toggleLayerLink(layer.id)}
+              title="Linked lines change font size and move left/right together (up/down stays separate)"
+              style={{ width: "100%", padding: "8px 6px", border: `1px solid ${layer.linkGroup ? STAMP_INK_BLUE : C.line}`, borderRadius: 7, background: layer.linkGroup ? C.paperDark : C.white, color: layer.linkGroup ? STAMP_INK_BLUE : C.ink, cursor: "pointer", fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontWeight: layer.linkGroup ? 700 : 500 }}>
+              <Link2 size={14} />
+              {layer.linkGroup
+                ? `Linked (${layers.filter((l) => l.linkGroup === layer.linkGroup).length} lines) — tap to unlink`
+                : "Link with line above (size + left/right together)"}
+            </button>
+          </div>
+        )}
+
+        {layer.type === "centerText" && layers.filter(isFlowTextLine).length >= 3 && (
+          <div style={{ marginBottom: 12 }}>
+            <button type="button" onClick={() => setAutoSpacing((v) => !v)} aria-pressed={autoSpacing}
+              title="Keeps equal space between all text lines. Changing a line's font size re-adjusts the spacing automatically."
+              style={{ width: "100%", padding: "8px 6px", border: `1px solid ${autoSpacing ? STAMP_INK_BLUE : C.line}`, borderRadius: 7, background: autoSpacing ? STAMP_INK_BLUE : C.white, color: autoSpacing ? C.white : C.ink, cursor: "pointer", fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontWeight: 700 }}>
+              <AlignVerticalSpaceAround size={14} />
+              Auto spacing: {autoSpacing ? "ON" : "OFF"}
+            </button>
+          </div>
+        )}
+
         <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
           <button type="button" onClick={() => updateLayer(layer.id, { bold: !layer.bold })} title="Bold" aria-label="Bold"
             style={{ flex: 1, height: 44, border: `1px solid ${C.line}`, borderRadius: 8, background: layer.bold ? STAMP_INK_BLUE : C.white, color: layer.bold ? C.white : C.ink, fontWeight: 800, fontSize: 16, padding: "9px 0", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -4678,6 +4819,17 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                         >
                           {l.locked ? <Lock size={14} /> : <Unlock size={14} />}
                         </button>
+{l.type === "centerText" && (
+                          <button
+                            type="button"
+                            title={l.linkGroup ? "Unlink from other lines" : "Link with line above (size + left/right together)"}
+                            aria-label="Link line"
+                            onClick={(e) => { e.stopPropagation(); toggleLayerLink(l.id); setActiveLayerId(l.id); }}
+                            style={{ width: 28, height: 28, padding: 0, flexShrink: 0, display: "grid", placeItems: "center", border: `1px solid ${l.linkGroup ? STAMP_INK_BLUE : C.line}`, borderRadius: 6, background: l.linkGroup ? C.paperDark : C.white, color: l.linkGroup ? STAMP_INK_BLUE : C.inkSoft, cursor: "pointer" }}
+                          >
+                            <Link2 size={14} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           title="Bring forward (on top)"
@@ -4841,6 +4993,17 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                           >
                             {l.locked ? <Lock size={16} /> : <Unlock size={16} />}
                           </button>
+{l.type === "centerText" && (
+                          <button
+                            type="button"
+                            title={l.linkGroup ? "Unlink from other lines" : "Link with line above (size + left/right together)"}
+                            aria-label="Link line"
+                            onClick={(e) => { e.stopPropagation(); toggleLayerLink(l.id); setActiveLayerId(l.id); }}
+                            style={{ border: "none", background: "transparent", cursor: "pointer", padding: 5, color: l.linkGroup ? STAMP_INK_BLUE : C.inkSoft, flexShrink: 0 }}
+                          >
+                            <Link2 size={16} />
+                          </button>
+                        )}
                           <button
                             type="button"
                             title="Bring forward (on top)"
