@@ -490,3 +490,12 @@ html[data-app-theme="soft-lilac"] button:disabled {
   box-shadow: none !important;
   opacity: .55;
 }
+
+/* Properties panel: when the right column is dragged wider, the option blocks
+   flow into extra columns (so everything fits without long scrolling). */
+.sjs-props-cols { column-width: 300px; column-gap: 22px; }
+.sjs-props-cols > * { break-inside: avoid; }
+
+/* Column resize handles: highlight on hover / drag */
+.sjs-resize-handle > div { transition: background .15s ease, height .15s ease; }
+.sjs-resize-handle:hover > div, .sjs-resize-handle:active > div { background: var(--accent, #3F7FE8) !important; height: 72px !important; }
