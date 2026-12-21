@@ -2019,6 +2019,65 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     try { localStorage.setItem("sjs_create_view", view); } catch {}
   }, [view, customerMode]);
   const [designStartTab, setDesignStartTab] = useState("templates"); // "templates" | "recent"
+  // Editor column widths (px). null = original auto layout until the user drags a handle.
+  const [panelW, setPanelW] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("sjs_editor_panels") || "null");
+      if (v && Number.isFinite(v.left) && Number.isFinite(v.right)) return v;
+    } catch {}
+    return null;
+  });
+  useEffect(() => {
+    try {
+      if (panelW) localStorage.setItem("sjs_editor_panels", JSON.stringify(panelW));
+      else localStorage.removeItem("sjs_editor_panels");
+    } catch {}
+  }, [panelW]);
+  const editorGridRef = useRef(null);
+  const startPanelDrag = (side) => (e) => {
+    const grid = editorGridRef.current;
+    if (!grid) return;
+    e.preventDefault();
+    const kids = grid.children; // [left, handle, center, handle, right]
+    const startLeft = panelW?.left ?? kids[0].getBoundingClientRect().width;
+    const startRight = panelW?.right ?? kids[4].getBoundingClientRect().width;
+    const total = grid.getBoundingClientRect().width;
+    const startX = e.clientX;
+    const MIN_CENTER = 300, MIN_SIDE = 180, HANDLES = 16 + 8;
+    const move = (ev) => {
+      const dx = ev.clientX - startX;
+      let left = startLeft, right = startRight;
+      if (side === "left") left = startLeft + dx; else right = startRight - dx;
+      left = Math.max(MIN_SIDE, left);
+      right = Math.max(MIN_SIDE, right);
+      // keep the middle canvas at least MIN_CENTER wide
+      const over = left + right + MIN_CENTER + HANDLES - total;
+      if (over > 0) { if (side === "left") left -= over; else right -= over; }
+      setPanelW({ left: Math.round(left), right: Math.round(right) });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const resizeHandle = (side) => (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      title="Drag karke chhota/bada karein · double-click = reset"
+      onPointerDown={startPanelDrag(side)}
+      onDoubleClick={() => setPanelW(null)}
+      style={{ cursor: "col-resize", display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none" }}
+    >
+      <div style={{ width: 4, height: 48, borderRadius: 3, background: "rgba(0,0,0,.28)" }} />
+    </div>
+  );
   // Let the app shell know when the full-screen editor (with its own top
   // toolbar and bottom Layer/Edit/Size/Submit bar) is open, so it can hide
   // its own header and bottom nav instead of stacking on top of these.
@@ -4804,7 +4863,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
       )}
 
       {isDesktop ? (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 1fr) minmax(300px, 1.45fr) minmax(170px, .62fr)", gap: 8, alignItems: "stretch", width: "100%", background: "#EEF1F5", padding: "8px 0 8px 8px", border: `1px solid ${C.line}`, borderTop: "none" }}>
+        <div ref={editorGridRef} style={{ display: "grid", gridTemplateColumns: panelW ? `${panelW.left}px 8px minmax(300px, 1fr) 8px ${panelW.right}px` : "minmax(260px, 1fr) 8px minmax(300px, 1.45fr) 8px minmax(170px, .62fr)", gap: 0, alignItems: "stretch", width: "100%", background: "#EEF1F5", padding: "8px 0 8px 8px", border: `1px solid ${C.line}`, borderTop: "none" }}>
           <Card style={{ ...sidePanelStyle, padding: 0 }}>
             <div style={{ display: "flex", height: 38, borderBottom: `1px solid ${C.line}`, background: C.paper }}>
               {['All', 'Text', 'Figure'].map((t, i) => (
@@ -4980,9 +5039,11 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
               )}
             </div>
           </Card>
+          {resizeHandle("left")}
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
             {canvasBlock}
           </div>
+          {resizeHandle("right")}
           {mobileCanvasSpacer}
           <Card style={{ ...sidePanelStyle, padding: 12 }}>
             {activeLayer ? (
