@@ -31,6 +31,7 @@ export default async function handler(req, res) {
       return send(res, 502, { error: "Saved templates could not be loaded." });
     }
     const rows = await response.json();
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
     return send(res, 200, Array.isArray(rows) ? rows : []);
   } catch (error) {
     console.error("Customer templates API error:", error);
