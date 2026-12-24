@@ -1349,7 +1349,13 @@ function SharmaJiStampsAdmin() {
     return m;
   }, [rubbers, purchases, entries]);
 
-  if (loading) return <div style={{ minHeight: "100vh", background: C.paper, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: font.mono, color: C.inkSoft }}>Connecting to database…</div>;
+  if (loading) return (
+      <div className="sj-load" role="status">
+        <svg className="sj-tool" viewBox="0 0 64 64" fill="#27215c" aria-hidden="true"><circle cx="32" cy="13" r="11"/><path d="M27 22h10l3 20H24z"/><rect x="10" y="40" width="44" height="12" rx="3"/><rect x="13" y="55" width="38" height="5" rx="2"/></svg>
+        <div className="sj-mark">Sharma Ji Stamps</div>
+        <div className="sj-note">Connecting to database…</div>
+      </div>
+  );
 
   if (dbError) return (
     <div style={{ minHeight: "100vh", background: C.paper, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>

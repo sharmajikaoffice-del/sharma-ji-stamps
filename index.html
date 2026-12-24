@@ -8,9 +8,24 @@
     <meta name="theme-color" content="#ffffff" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sharma Ji Stamps</title>
+    <style>
+      .sj-load{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#fff;color:#27215c;font-family:system-ui,sans-serif}
+      .sj-tool{width:72px;height:72px;animation:sj-press 1.4s ease-in-out infinite}
+      .sj-mark{border:3px solid #27215c;outline:1px solid #27215c;outline-offset:3px;border-radius:8px;padding:10px 20px;font-size:20px;font-weight:800;transform:rotate(-3deg);animation:sj-ink 1.4s ease-in-out infinite}
+      .sj-note{font-size:13px;opacity:.7}
+      @keyframes sj-press{0%,100%{transform:translateY(-6px)}45%,60%{transform:translateY(14px)}}
+      @keyframes sj-ink{0%,35%{opacity:.15}50%,85%{opacity:1}100%{opacity:.15}}
+      @media (prefers-reduced-motion:reduce){.sj-tool,.sj-mark{animation:none}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="sj-load" role="status">
+        <svg class="sj-tool" viewBox="0 0 64 64" fill="#27215c" aria-hidden="true"><circle cx="32" cy="13" r="11"/><path d="M27 22h10l3 20H24z"/><rect x="10" y="40" width="44" height="12" rx="3"/><rect x="13" y="55" width="38" height="5" rx="2"/></svg>
+        <div class="sj-mark">Sharma Ji Stamps</div>
+        <div class="sj-note">Loading…</div>
+      </div>
+    </div>
     <script src="/office-enhancer.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
