@@ -7,7 +7,7 @@ import {
   Palette,
   Italic as ItalicIcon, MoveVertical, Square, Triangle, Eye, EyeOff, Printer, Inbox, Check, MoreHorizontal, Lock, Unlock, Save, Sun, Moon,
   LayoutDashboard, AlignLeft, AlignCenter, AlignRight,
-  AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Link2, AlignVerticalSpaceAround
+  AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Link2, AlignVerticalSpaceAround, GripVertical
 } from "lucide-react";
 
 /* Preloaded symbol PNGs — ready-made icons users can drop onto a stamp
@@ -2143,6 +2143,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
 
   // Extra layers added from the toolbar (Text / Shapes / Line / Images) — each becomes its own tab.
   const [layers, setLayers] = useState([]);
+  const [dragLayerId, setDragLayerId] = useState(null);
   const [activeLayerId, setActiveLayerId] = useState(null);
   const [layerCounter, setLayerCounter] = useState(0);
   const [snapToGrid, setSnapToGrid] = useState(true);
@@ -2537,17 +2538,64 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     setActiveLayerId(copy.id);
   };
 
+  // Layer list order = preview order: plain text lines are listed top to
+  // bottom by their position on the stamp. Other layers keep their own slot.
+  const orderLayersForList = (ls) => {
+    const flow = ls.filter(isFlowTextLine).sort((a, b) => (a.y ?? 50) - (b.y ?? 50));
+    let i = 0;
+    return ls.map((l) => (isFlowTextLine(l) ? flow[i++] : l));
+  };
+
+  // Move a layer to another layer's place. Text lines also swap their vertical
+  // positions, so the preview changes together with the list.
+  const reorderLayers = (ls, fromId, toId) => {
+    const next = orderLayersForList(ls);
+    const from = next.findIndex((l) => l.id === fromId);
+    const to = next.findIndex((l) => l.id === toId);
+    if (from < 0 || to < 0 || from === to || next[from].locked) return ls;
+    const slots = next.filter(isFlowTextLine).map((l) => l.y ?? 50);
+    next.splice(to, 0, ...next.splice(from, 1));
+    let i = 0;
+    return next.map((l) => (isFlowTextLine(l) ? { ...l, y: slots[i++] } : l));
+  };
+
   const moveLayerOrder = (id, direction) => {
     if (layers.find((l) => l.id === id)?.locked) return;
-    const index = layers.findIndex((l) => l.id === id);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= layers.length) return;
+    const visible = orderLayersForList(layers).filter((l) => !isDesktop || layerTypeMatchesFilter(l, layerFilter));
+    const neighbour = visible[visible.findIndex((l) => l.id === id) + direction];
+    if (!neighbour) return;
     pushHistory();
-    setLayers((ls) => {
-      const next = [...ls];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
+    setLayers((ls) => reorderLayers(ls, id, neighbour.id));
+  };
+
+  // Hold the grip and drag up/down (mouse and touch).
+  const startLayerDrag = (e, id) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.button > 0 || layers.find((l) => l.id === id)?.locked) return;
+    setActiveLayerId(id);
+    setDragLayerId(id);
+    let saved = false;
+    let lastOver = id;
+    const onMove = (ev) => {
+      const row = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-layer-row]");
+      const overId = row?.getAttribute("data-layer-row");
+      if (!overId || overId === lastOver) return;
+      lastOver = overId;
+      if (overId === id) return;
+      if (!saved) { pushHistory(); saved = true; }
+      setLayers((ls) => reorderLayers(ls, id, overId));
+      lastOver = id;
+    };
+    const onEnd = () => {
+      setDragLayerId(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
   };
 
   // Left / Center / Right for text: text is drawn centred on x, so a plain
@@ -2624,7 +2672,8 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
     return Math.max(0, Math.min(100, snapped));
   };
   const activeLayer = layers.find((l) => l.id === activeLayerId) || null;
-  const filteredLayers = layers.filter((l) => layerTypeMatchesFilter(l, layerFilter));
+  const orderedLayers = orderLayersForList(layers);
+  const filteredLayers = orderedLayers.filter((l) => layerTypeMatchesFilter(l, layerFilter));
 
   const persistCustomShapes = (next) => {
     const safe = Array.isArray(next) ? next.slice(0, 12) : [];
@@ -4835,13 +4884,13 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
           borderBottom: `1px solid ${C.line}`, marginBottom: 0, overflow: "hidden"
         }}>
           <button type="button" onClick={() => {
-            const i = Math.max(0, layers.findIndex((l) => l.id === activeLayerId) - 1);
-            if (layers[i]) setActiveLayerId(layers[i].id);
+            const i = Math.max(0, orderedLayers.findIndex((l) => l.id === activeLayerId) - 1);
+            if (orderedLayers[i]) setActiveLayerId(orderedLayers[i].id);
           }} style={{ width: 46, border: "none", background: C.white, color: C.inkSoft, cursor: "pointer", display: "grid", placeItems: "center" }}>
             <ChevronLeft size={25} />
           </button>
           <div style={{ display: "flex", flex: 1, overflowX: "auto", minWidth: 0 }}>
-            {layers.map((l) => (
+            {orderedLayers.map((l) => (
               <button
                 key={l.id}
                 type="button"
@@ -4859,8 +4908,8 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
             ))}
           </div>
           <button type="button" onClick={() => {
-            const i = Math.min(layers.length - 1, layers.findIndex((l) => l.id === activeLayerId) + 1);
-            if (layers[i]) setActiveLayerId(layers[i].id);
+            const i = Math.min(orderedLayers.length - 1, orderedLayers.findIndex((l) => l.id === activeLayerId) + 1);
+            if (orderedLayers[i]) setActiveLayerId(orderedLayers[i].id);
           }} style={{ width: 46, border: "none", background: C.white, color: C.inkSoft, cursor: "pointer", display: "grid", placeItems: "center" }}>
             <ChevronRight size={25} />
           </button>
@@ -4896,6 +4945,7 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                   return (
                     <div
                       key={l.id}
+                      data-layer-row={l.id}
                       onClick={() => setActiveLayerId(l.id)}
                       style={{
                         width: "100%",
@@ -4906,7 +4956,14 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap" }}>
-                        <span style={{ fontFamily: font.mono, color: C.inkSoft, fontSize: 10.5, flexShrink: 0 }}>{l.num}#</span>
+                        <span
+                          onPointerDown={(e) => startLayerDrag(e, l.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          title="Hold and drag to reorder"
+                          style={{ display: "flex", alignItems: "center", gap: 2, padding: "7px 0", fontFamily: font.mono, color: dragLayerId === l.id ? STAMP_INK_BLUE : C.inkSoft, fontSize: 10.5, flexShrink: 0, cursor: l.locked ? "default" : dragLayerId === l.id ? "grabbing" : "grab", touchAction: "none", userSelect: "none" }}
+                        >
+                          <GripVertical size={14} />{orderedLayers.findIndex((x) => x.id === l.id) + 1}#
+                        </span>
                         {isTextLayer ? (
                           <input
                             type="text"
@@ -4980,9 +5037,9 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                         )}
                         <button
                           type="button"
-                          title="Bring forward (on top)"
-                          aria-label="Bring forward"
-                          onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, 1); }}
+                          title="Move up"
+                          aria-label="Move up"
+                          onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, -1); }}
                           style={{
                             width: 28, height: 28, padding: 0, flexShrink: 0,
                             display: "grid", placeItems: "center",
@@ -4994,9 +5051,9 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                         </button>
                         <button
                           type="button"
-                          title="Send backward"
-                          aria-label="Send backward"
-                          onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, -1); }}
+                          title="Move down"
+                          aria-label="Move down"
+                          onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, 1); }}
                           style={{
                             width: 28, height: 28, padding: 0, flexShrink: 0,
                             display: "grid", placeItems: "center",
@@ -5077,12 +5134,13 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {layers.map((l) => {
+                    {orderedLayers.map((l) => {
                       const isTextLayer = l.type === "circleText" || l.type === "centerText";
                       const selected = activeLayerId === l.id;
                       return (
                         <div
                           key={l.id}
+                          data-layer-row={l.id}
                           onClick={() => setActiveLayerId(l.id)}
                           style={{
                             width: "100%",
@@ -5096,7 +5154,14 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                             cursor: "pointer",
                           }}
                         >
-                          <span style={{ fontFamily: font.mono, color: C.inkSoft, fontSize: 10.5, flexShrink: 0 }}>{l.num}#</span>
+                          <span
+                          onPointerDown={(e) => startLayerDrag(e, l.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          title="Hold and drag to reorder"
+                          style={{ display: "flex", alignItems: "center", gap: 2, padding: "7px 0", fontFamily: font.mono, color: dragLayerId === l.id ? STAMP_INK_BLUE : C.inkSoft, fontSize: 10.5, flexShrink: 0, cursor: l.locked ? "default" : dragLayerId === l.id ? "grabbing" : "grab", touchAction: "none", userSelect: "none" }}
+                        >
+                          <GripVertical size={14} />{orderedLayers.findIndex((x) => x.id === l.id) + 1}#
+                        </span>
                           {isTextLayer ? (
                             <input
                               type="text"
@@ -5156,16 +5221,16 @@ function CreateStampTab({ rubbers = [], customerMode = false, initialOrder = nul
                         )}
                           <button
                             type="button"
-                            title="Bring forward (on top)"
-                            onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, 1); }}
+                            title="Move up"
+                            onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, -1); }}
                             style={{ border: "none", background: "transparent", cursor: "pointer", padding: 5, color: C.inkSoft, flexShrink: 0 }}
                           >
                             <ArrowUp size={16} />
                           </button>
                           <button
                             type="button"
-                            title="Send backward"
-                            onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, -1); }}
+                            title="Move down"
+                            onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, 1); }}
                             style={{ border: "none", background: "transparent", cursor: "pointer", padding: 5, color: C.inkSoft, flexShrink: 0 }}
                           >
                             <ArrowDown size={16} />
